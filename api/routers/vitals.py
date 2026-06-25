@@ -26,8 +26,8 @@ async def create_vitals(
     # Store to TimescaleDB via Supabase
     response = db.table("vitals").insert(records).execute()
     
-    # Trigger Celery task
-    run_ai_analysis.delay(user_id)
+    # Trigger analysis synchronously
+    run_ai_analysis(user_id)
     
     return {"status": "success", "stored_count": len(records)}
 

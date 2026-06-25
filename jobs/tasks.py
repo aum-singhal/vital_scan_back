@@ -1,5 +1,3 @@
-from celery import Celery
-from celery.schedules import crontab
 from core.config import settings
 from services.ai_engine import (
     fetch_vitals_for_user,
@@ -9,21 +7,6 @@ from services.ai_engine import (
 )
 from core.database import get_service_supabase
 
-celery_app = Celery(
-    "vitalsync_jobs",
-    broker=settings.REDIS_URL,
-    backend=settings.REDIS_URL
-)
-
-celery_app.conf.beat_schedule = {
-    'generate-weekly-reports': {
-        'task': 'jobs.tasks.generate_weekly_reports',
-        # Sunday midnight IST is 18:30 UTC Saturday.
-        'schedule': crontab(hour=18, minute=30, day_of_week=6),
-    },
-}
-
-@celery_app.task
 def run_ai_analysis(user_id: str):
     print(f"Starting AI analysis for {user_id}")
     
@@ -48,16 +31,14 @@ def run_ai_analysis(user_id: str):
     print(f"Completed AI analysis for {user_id}")
     return True
 
-@celery_app.task
 def generate_weekly_reports():
     db = get_service_supabase()
     # Fetch all users
     response = db.table("users").select("id").execute()
     for user in response.data:
-        generate_report_for_user.delay(user['id'])
+        generate_report_for_user(user['id'])
     return True
 
-@celery_app.task
 def generate_report_for_user(user_id: str):
     from services.report_generator import create_and_store_report
     create_and_store_report(user_id)

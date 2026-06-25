@@ -24,9 +24,16 @@ async def get_recommendations(user_id: str = Depends(get_current_user)):
     latest_rec = response.data[0]
     payload = latest_rec["payload"]
     
-    # We expect the payload from DB to match the new recommendations array format
+    # Handle case where payload is stored as a raw list of cards or wrapped in a dict
+    if isinstance(payload, list):
+        recs = payload
+    elif isinstance(payload, dict):
+        recs = payload.get("recommendations", [])
+    else:
+        recs = []
+        
     return RecommendationResponse(
-        recommendations=payload.get("recommendations", []),
+        recommendations=recs,
         generated_at=latest_rec["created_at"],
         user_id=user_id
     )
@@ -37,10 +44,10 @@ async def trigger_analysis(req: AnalyseRequest, user_id: str = Depends(get_curre
     if req.user_id != user_id:
         raise HTTPException(status_code=403, detail="Not authorized to trigger analysis for this user.")
         
-    # Queue the Celery task
-    task = run_ai_analysis.delay(req.user_id)
+    # Execute analysis synchronously
+    run_ai_analysis(req.user_id)
     
     return {
-        "status": "Analysis job queued",
-        "job_id": str(task.id)
+        "status": "Analysis job completed",
+        "job_id": "sync"
     }
